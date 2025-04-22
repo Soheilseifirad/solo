@@ -1,4 +1,6 @@
 import 'package:flutter/material.dart';
+import 'package:file_picker/file_picker.dart';
+import 'package:flutter/services.dart';
 import 'components/book_card.dart';
 import 'components/stat_row.dart';
 import 'home_constants.dart';
@@ -24,7 +26,48 @@ class HomeScreen extends StatelessWidget {
         elevation: 0,
       ),
       floatingActionButton: FloatingActionButton(
-        onPressed: () {},
+        onPressed: () async {
+          try {
+            final result = await FilePicker.platform.pickFiles(
+              type: FileType.custom,
+              allowedExtensions: ['pdf', 'epub', 'txt'],
+              allowMultiple: false,
+            );
+
+            if (result != null) {
+              final file = result.files.first;
+              if (file.path != null) {
+                // Validate file extension as double security
+                final extension = file.path!.split('.').last.toLowerCase();
+                if (!['pdf', 'epub', 'txt'].contains(extension)) {
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    const SnackBar(content: Text('Invalid file type selected')),
+                  );
+                  return;
+                }
+
+                debugPrint('Selected file: ${file.path}');
+                // TODO: Process file content
+                // TODO: Update recent books list
+              }
+            }
+          } on PlatformException catch (e) {
+            if (e.code == 'read_external_storage_denied') {
+              ScaffoldMessenger.of(context).showSnackBar(
+                const SnackBar(content: Text('Storage permission denied')),
+              );
+            } else {
+              ScaffoldMessenger.of(context).showSnackBar(
+                SnackBar(content: Text('Platform error: ${e.message}')),
+              );
+            }
+          } catch (e) {
+            debugPrint('File picker error: $e');
+            ScaffoldMessenger.of(context).showSnackBar(
+              SnackBar(content: Text('Failed to pick file: ${e.toString()}')),
+            );
+          }
+        },
         backgroundColor: AppColors.primary,
         shape: const CircleBorder(),
         child: const Icon(Icons.add, color: Colors.white),
