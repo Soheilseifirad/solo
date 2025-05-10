@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/services.dart';
+import '../screens/epub_viewer_screen.dart';
 import 'components/book_card.dart';
 import 'components/stat_row.dart';
 import 'home_constants.dart';
@@ -47,7 +48,21 @@ class HomeScreen extends StatelessWidget {
                 }
 
                 debugPrint('Selected file: ${file.path}');
-                // TODO: Process file content
+
+                // Handle EPUB files
+                if (extension == 'epub') {
+                  Navigator.push(
+                    context,
+                    MaterialPageRoute(
+                      builder:
+                          (context) =>
+                              EpubViewerScreen(initialFilePath: file.path),
+                    ),
+                  );
+                  return;
+                }
+
+                // TODO: Process other file types (PDF, TXT)
                 // TODO: Update recent books list
               }
             }
