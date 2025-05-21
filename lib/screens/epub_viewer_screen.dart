@@ -17,6 +17,11 @@ class _EpubViewerScreenState extends State<EpubViewerScreen> {
   bool _isLoading = false;
   String? _errorMessage;
   String? _bookTitle;
+  int _currentPage = 0;
+  int _totalPages = 0;
+  String? _selectedText;
+  String? _selectedParagraph;
+  final GlobalKey _epubViewKey = GlobalKey();
 
   @override
   void initState() {
@@ -36,10 +41,16 @@ class _EpubViewerScreenState extends State<EpubViewerScreen> {
       final controller = EpubController(
         document: EpubDocument.openFile(File(filePath)),
       );
+
+      // Wait for the document to be loaded
+      await Future.delayed(const Duration(milliseconds: 500));
+
+      final document = await controller.document;
+
       setState(() {
         _epubController = controller;
-        // TODO: Extract book title from metadata if needed
-        _bookTitle = 'EPUB Book';
+        _bookTitle = document?.Title ?? 'EPUB Book';
+        _totalPages = document?.Chapters?.length ?? 0;
       });
     } catch (e) {
       setState(() {
@@ -50,6 +61,41 @@ class _EpubViewerScreenState extends State<EpubViewerScreen> {
         _isLoading = false;
       });
     }
+  }
+
+  void _handleTextSelection(String selectedText, String paragraph) {
+    setState(() {
+      _selectedText = selectedText;
+      _selectedParagraph = paragraph;
+    });
+
+    // Show a bottom sheet with the selected text and paragraph
+    showModalBottomSheet(
+      context: context,
+      builder:
+          (context) => Container(
+            padding: const EdgeInsets.all(16),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Text(
+                  'Selected Text:',
+                  style: TextStyle(fontWeight: FontWeight.bold),
+                ),
+                const SizedBox(height: 8),
+                Text(_selectedText ?? ''),
+                const SizedBox(height: 16),
+                const Text(
+                  'Containing Paragraph:',
+                  style: TextStyle(fontWeight: FontWeight.bold),
+                ),
+                const SizedBox(height: 8),
+                Text(_selectedParagraph ?? ''),
+              ],
+            ),
+          ),
+    );
   }
 
   Future<void> _pickAndOpenEpub() async {
@@ -137,11 +183,77 @@ class _EpubViewerScreenState extends State<EpubViewerScreen> {
       );
     }
 
-    return EpubView(
-      controller: _epubController!,
-      builders: EpubViewBuilders<DefaultBuilderOptions>(
-        options: const DefaultBuilderOptions(),
-      ),
+    return Column(
+      children: [
+        Expanded(
+          child: PageView.builder(
+            itemCount: _totalPages,
+            onPageChanged: (index) {
+              setState(() {
+                _currentPage = index;
+              });
+            },
+            itemBuilder: (context, index) {
+              return SelectionArea(
+                onSelectionChanged: (selection) async {
+                  if (selection != null && selection.plainText.isNotEmpty) {
+                    final selectedText = selection.plainText.trim();
+
+                    // Get the current chapter's content
+                    final document = await _epubController?.document;
+                    final chapter = document?.Chapters?[_currentPage];
+                    if (chapter != null) {
+                      // Find the paragraph containing the selected text
+                      final htmlContent = chapter.HtmlContent ?? '';
+                      final paragraphs = htmlContent.split(
+                        RegExp(r'<p[^>]*>|</p>'),
+                      );
+                      String paragraph = '';
+
+                      for (var p in paragraphs) {
+                        final cleanText =
+                            p
+                                .replaceAll(RegExp(r'<[^>]*>'), '')
+                                .replaceAll('&nbsp;', ' ')
+                                .replaceAll('&amp;', '&')
+                                .replaceAll('&lt;', '<')
+                                .replaceAll('&gt;', '>')
+                                .trim();
+
+                        if (cleanText.contains(selectedText)) {
+                          paragraph = cleanText;
+                          break;
+                        }
+                      }
+
+                      if (selectedText.isNotEmpty) {
+                        _handleTextSelection(
+                          selectedText,
+                          paragraph.isNotEmpty ? paragraph : selectedText,
+                        );
+                      }
+                    }
+                  }
+                },
+                child: EpubView(
+                  key: _epubViewKey,
+                  controller: _epubController!,
+                  builders: EpubViewBuilders<DefaultBuilderOptions>(
+                    options: const DefaultBuilderOptions(),
+                  ),
+                ),
+              );
+            },
+          ),
+        ),
+        Padding(
+          padding: const EdgeInsets.all(8.0),
+          child: Text(
+            'Page ${_currentPage + 1} of $_totalPages',
+            style: Theme.of(context).textTheme.bodyMedium,
+          ),
+        ),
+      ],
     );
   }
 }
