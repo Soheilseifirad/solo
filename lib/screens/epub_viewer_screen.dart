@@ -1,5 +1,5 @@
 import 'package:flutter/material.dart';
-import 'package:epub_view/epub_view.dart';
+import 'package:flutter_epub_viewer/flutter_epub_viewer.dart';
 import 'package:file_picker/file_picker.dart';
 import 'dart:io';
 
@@ -13,89 +13,41 @@ class EpubViewerScreen extends StatefulWidget {
 }
 
 class _EpubViewerScreenState extends State<EpubViewerScreen> {
-  EpubController? _epubController;
   bool _isLoading = false;
   String? _errorMessage;
   String? _bookTitle;
-  int _currentPage = 0;
-  int _totalPages = 0;
-  String? _selectedText;
-  String? _selectedParagraph;
-  final GlobalKey _epubViewKey = GlobalKey();
+  File? _file;
+  late EpubController _epubController;
 
   @override
   void initState() {
     super.initState();
+    _epubController = EpubController();
     if (widget.initialFilePath != null) {
-      _loadEpubFile(widget.initialFilePath!);
+      _openEpubFile(widget.initialFilePath!);
     }
   }
 
-  Future<void> _loadEpubFile(String filePath) async {
+  Future<void> _openEpubFile(String filePath) async {
     setState(() {
       _isLoading = true;
       _errorMessage = null;
     });
 
     try {
-      final controller = EpubController(
-        document: EpubDocument.openFile(File(filePath)),
-      );
-
-      // Wait for the document to be loaded
-      await Future.delayed(const Duration(milliseconds: 500));
-
-      final document = await controller.document;
-
       setState(() {
-        _epubController = controller;
-        _bookTitle = document?.Title ?? 'EPUB Book';
-        _totalPages = document?.Chapters?.length ?? 0;
+        _file = File(filePath);
+        _bookTitle = filePath.split('/').last.replaceAll('.epub', '');
       });
     } catch (e) {
       setState(() {
-        _errorMessage = 'Error loading EPUB file: ${e.toString()}';
+        _errorMessage = 'Error opening EPUB file: \\${e.toString()}';
       });
     } finally {
       setState(() {
         _isLoading = false;
       });
     }
-  }
-
-  void _handleTextSelection(String selectedText, String paragraph) {
-    setState(() {
-      _selectedText = selectedText;
-      _selectedParagraph = paragraph;
-    });
-
-    // Show a bottom sheet with the selected text and paragraph
-    showModalBottomSheet(
-      context: context,
-      builder:
-          (context) => Container(
-            padding: const EdgeInsets.all(16),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                const Text(
-                  'Selected Text:',
-                  style: TextStyle(fontWeight: FontWeight.bold),
-                ),
-                const SizedBox(height: 8),
-                Text(_selectedText ?? ''),
-                const SizedBox(height: 16),
-                const Text(
-                  'Containing Paragraph:',
-                  style: TextStyle(fontWeight: FontWeight.bold),
-                ),
-                const SizedBox(height: 8),
-                Text(_selectedParagraph ?? ''),
-              ],
-            ),
-          ),
-    );
   }
 
   Future<void> _pickAndOpenEpub() async {
@@ -106,18 +58,18 @@ class _EpubViewerScreenState extends State<EpubViewerScreen> {
       );
 
       if (result != null && result.files.single.path != null) {
-        await _loadEpubFile(result.files.single.path!);
+        await _openEpubFile(result.files.single.path!);
       }
     } catch (e) {
       setState(() {
-        _errorMessage = 'Error picking file: ${e.toString()}';
+        _errorMessage = 'Error picking file: \\${e.toString()}';
       });
     }
   }
 
   @override
   void dispose() {
-    _epubController?.dispose();
+    // No need to dispose _epubController
     super.dispose();
   }
 
@@ -167,7 +119,7 @@ class _EpubViewerScreenState extends State<EpubViewerScreen> {
       );
     }
 
-    if (_epubController == null) {
+    if (_file == null) {
       return Center(
         child: Column(
           mainAxisAlignment: MainAxisAlignment.center,
@@ -183,77 +135,14 @@ class _EpubViewerScreenState extends State<EpubViewerScreen> {
       );
     }
 
-    return Column(
-      children: [
-        Expanded(
-          child: PageView.builder(
-            itemCount: _totalPages,
-            onPageChanged: (index) {
-              setState(() {
-                _currentPage = index;
-              });
-            },
-            itemBuilder: (context, index) {
-              return SelectionArea(
-                onSelectionChanged: (selection) async {
-                  if (selection != null && selection.plainText.isNotEmpty) {
-                    final selectedText = selection.plainText.trim();
-
-                    // Get the current chapter's content
-                    final document = await _epubController?.document;
-                    final chapter = document?.Chapters?[_currentPage];
-                    if (chapter != null) {
-                      // Find the paragraph containing the selected text
-                      final htmlContent = chapter.HtmlContent ?? '';
-                      final paragraphs = htmlContent.split(
-                        RegExp(r'<p[^>]*>|</p>'),
-                      );
-                      String paragraph = '';
-
-                      for (var p in paragraphs) {
-                        final cleanText =
-                            p
-                                .replaceAll(RegExp(r'<[^>]*>'), '')
-                                .replaceAll('&nbsp;', ' ')
-                                .replaceAll('&amp;', '&')
-                                .replaceAll('&lt;', '<')
-                                .replaceAll('&gt;', '>')
-                                .trim();
-
-                        if (cleanText.contains(selectedText)) {
-                          paragraph = cleanText;
-                          break;
-                        }
-                      }
-
-                      if (selectedText.isNotEmpty) {
-                        _handleTextSelection(
-                          selectedText,
-                          paragraph.isNotEmpty ? paragraph : selectedText,
-                        );
-                      }
-                    }
-                  }
-                },
-                child: EpubView(
-                  key: _epubViewKey,
-                  controller: _epubController!,
-                  builders: EpubViewBuilders<DefaultBuilderOptions>(
-                    options: const DefaultBuilderOptions(),
-                  ),
-                ),
-              );
-            },
-          ),
-        ),
-        Padding(
-          padding: const EdgeInsets.all(8.0),
-          child: Text(
-            'Page ${_currentPage + 1} of $_totalPages',
-            style: Theme.of(context).textTheme.bodyMedium,
-          ),
-        ),
-      ],
+    // Show the EpubViewer widget when a file is selected
+    return EpubViewer(
+      epubSource: EpubSource.fromFile(_file!),
+      epubController: _epubController,
+      onEpubLoaded: () {},
+      onChaptersLoaded: (chapters) {},
+      onRelocated: (location) {},
+      onTextSelected: (selection) {},
     );
   }
 }
