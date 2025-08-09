@@ -21,6 +21,7 @@ class _CustomEpubViewerScreenState extends State<CustomEpubViewerScreen> {
   File? _file;
   late EpubController _epubController;
   String? _selectedText;
+  bool _isMenuShowing = false;
 
   @override
   void initState() {
@@ -71,14 +72,22 @@ class _CustomEpubViewerScreenState extends State<CustomEpubViewerScreen> {
   }
 
   void _showCustomSelectionMenu(String selectedText) {
+    // Don't show menu if one is already showing
+    if (_isMenuShowing) {
+      return;
+    }
+
     setState(() {
       _selectedText = selectedText;
+      _isMenuShowing = true;
     });
 
     showModalBottomSheet(
       context: context,
       isScrollControlled: true,
       backgroundColor: Colors.transparent,
+      isDismissible: true,
+      enableDrag: true,
       builder:
           (context) => Padding(
             padding: EdgeInsets.only(
@@ -88,19 +97,35 @@ class _CustomEpubViewerScreenState extends State<CustomEpubViewerScreen> {
               selectedText: selectedText,
               onOption1Pressed: () {
                 Navigator.pop(context);
+                setState(() {
+                  _isMenuShowing = false;
+                });
                 _handleOption1(selectedText);
               },
               onOption2Pressed: () {
                 Navigator.pop(context);
+                setState(() {
+                  _isMenuShowing = false;
+                });
                 _handleOption2(selectedText);
               },
               onOption3Pressed: () {
                 Navigator.pop(context);
+                setState(() {
+                  _isMenuShowing = false;
+                });
                 _handleOption3(selectedText);
               },
             ),
           ),
-    );
+    ).then((_) {
+      // Reset flag when menu is dismissed
+      if (mounted) {
+        setState(() {
+          _isMenuShowing = false;
+        });
+      }
+    });
   }
 
   void _handleOption1(String text) {
