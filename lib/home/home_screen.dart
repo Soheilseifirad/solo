@@ -1,7 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/services.dart';
-import '../screens/epub_viewer_screen.dart';
+import '../screens/custom_epub_viewer_screen.dart';
+
 import 'components/book_card.dart';
 import 'components/stat_row.dart';
 import 'home_constants.dart';
@@ -55,8 +56,9 @@ class HomeScreen extends StatelessWidget {
                     context,
                     MaterialPageRoute(
                       builder:
-                          (context) =>
-                              EpubViewerScreen(initialFilePath: file.path),
+                          (context) => CustomEpubViewerScreen(
+                            initialFilePath: file.path,
+                          ),
                     ),
                   );
                   return;

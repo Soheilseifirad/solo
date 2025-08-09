@@ -13,6 +13,7 @@ class BookCard extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.center,
         children: [
+          const SizedBox(height: 0), // Placeholder for spacing
           Container(
             width: 100,
             height: 140, // Fixed square size for cover
@@ -25,6 +26,7 @@ class BookCard extends StatelessWidget {
             ),
           ),
           const SizedBox(height: 8),
+          const SizedBox(height: 0), // Placeholder for spacing
           Container(
             width: 140,
             child: Text(
