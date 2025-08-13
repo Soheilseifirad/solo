@@ -20,8 +20,12 @@ class _CustomEpubViewerScreenState extends State<CustomEpubViewerScreen> {
   String? _bookTitle;
   File? _file;
   late EpubController _epubController;
-  String? _selectedText;
   bool _isMenuShowing = false;
+  final ValueNotifier<String> _selectedTextNotifier = ValueNotifier<String>('');
+  final ValueNotifier<String> _surroundingParagraphNotifier =
+      ValueNotifier<String>('');
+  OverlayEntry? _menuOverlayEntry;
+  double? _lastPointerDy;
 
   @override
   void initState() {
@@ -30,6 +34,14 @@ class _CustomEpubViewerScreenState extends State<CustomEpubViewerScreen> {
     if (widget.initialFilePath != null) {
       _openEpubFile(widget.initialFilePath!);
     }
+  }
+
+  @override
+  void dispose() {
+    _selectedTextNotifier.dispose();
+    _surroundingParagraphNotifier.dispose();
+    _removeMenuOverlay();
+    super.dispose();
   }
 
   Future<void> _openEpubFile(String filePath) async {
@@ -72,60 +84,124 @@ class _CustomEpubViewerScreenState extends State<CustomEpubViewerScreen> {
   }
 
   void _showCustomSelectionMenu(String selectedText) {
-    // Don't show menu if one is already showing
+    // Update current values first
+    final String surroundingParagraph = _extractSurroundingParagraph(
+      selectedText,
+    );
+    _selectedTextNotifier.value = selectedText;
+    _surroundingParagraphNotifier.value = surroundingParagraph;
+
+    // If already showing, just re-layout
     if (_isMenuShowing) {
+      _menuOverlayEntry?.markNeedsBuild();
       return;
     }
 
+    _insertMenuOverlay();
+  }
+
+  bool _shouldShowAbove() {
+    final mediaQuery = MediaQuery.of(context);
+    final double height = mediaQuery.size.height;
+    // If we cannot get pointer Y (likely due to platform views), prefer showing on top
+    // to avoid covering the selection by default.
+    final double dy = _lastPointerDy ?? (height * 0.75);
+    return dy >= height / 2;
+  }
+
+  void _insertMenuOverlay() {
+    final overlay = Overlay.maybeOf(context);
+    if (overlay == null) return;
+
     setState(() {
-      _selectedText = selectedText;
       _isMenuShowing = true;
     });
 
-    showModalBottomSheet(
-      context: context,
-      isScrollControlled: true,
-      backgroundColor: Colors.transparent,
-      isDismissible: true,
-      enableDrag: true,
-      builder:
-          (context) => Padding(
-            padding: EdgeInsets.only(
-              bottom: MediaQuery.of(context).viewInsets.bottom,
+    _menuOverlayEntry = OverlayEntry(
+      builder: (ctx) {
+        final bool showAbove = _shouldShowAbove();
+        final mediaQuery = MediaQuery.of(ctx);
+        final EdgeInsets safe = mediaQuery.padding;
+        const double horizontalPadding = 12;
+        return Stack(
+          children: [
+            Positioned.fill(
+              child: GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                onTap: _removeMenuOverlay,
+              ),
             ),
-            child: CustomSelectionMenu(
-              selectedText: selectedText,
-              onOption1Pressed: () {
-                Navigator.pop(context);
-                setState(() {
-                  _isMenuShowing = false;
-                });
-                _handleOption1(selectedText);
-              },
-              onOption2Pressed: () {
-                Navigator.pop(context);
-                setState(() {
-                  _isMenuShowing = false;
-                });
-                _handleOption2(selectedText);
-              },
-              onOption3Pressed: () {
-                Navigator.pop(context);
-                setState(() {
-                  _isMenuShowing = false;
-                });
-                _handleOption3(selectedText);
-              },
+            Positioned(
+              left: horizontalPadding,
+              right: horizontalPadding,
+              top: showAbove ? safe.top + 8 : null,
+              bottom: showAbove ? null : safe.bottom + 8,
+              child: Material(
+                color: Colors.transparent,
+                child: SafeArea(
+                  minimum: const EdgeInsets.symmetric(
+                    horizontal: horizontalPadding,
+                  ),
+                  child: Align(
+                    alignment:
+                        showAbove
+                            ? Alignment.topCenter
+                            : Alignment.bottomCenter,
+                    child: ConstrainedBox(
+                      constraints: const BoxConstraints(maxWidth: 600),
+                      child: CustomSelectionMenu(
+                        selectedTextListenable: _selectedTextNotifier,
+                        surroundingParagraphListenable:
+                            _surroundingParagraphNotifier,
+                        onOption1Pressed: (text) {
+                          _removeMenuOverlay();
+                          _handleOption1(text);
+                        },
+                        onOption2Pressed: (text) {
+                          _removeMenuOverlay();
+                          _handleOption2(text);
+                        },
+                        onOption3Pressed: (text) {
+                          _removeMenuOverlay();
+                          _handleOption3(text);
+                        },
+                      ),
+                    ),
+                  ),
+                ),
+              ),
             ),
-          ),
-    ).then((_) {
-      // Reset flag when menu is dismissed
-      if (mounted) {
-        setState(() {
-          _isMenuShowing = false;
-        });
-      }
-    });
+          ],
+        );
+      },
+    );
+
+    overlay.insert(_menuOverlayEntry!);
+  }
+
+  void _removeMenuOverlay() {
+    _menuOverlayEntry?.remove();
+    _menuOverlayEntry = null;
+    if (mounted) {
+      setState(() {
+        _isMenuShowing = false;
+      });
+    } else {
+      _isMenuShowing = false;
+    }
+  }
+
+  String _extractSurroundingParagraph(String selectedText) {
+    // This is a simplified approach to get surrounding context
+    // In a real implementation, you would need to access the full text content
+    // and find the paragraph containing the selected text
+
+    // For now, we'll return a placeholder that simulates surrounding context
+    if (selectedText.length > 50) {
+      return "This is a sample surrounding paragraph that provides context for the selected text. It shows the broader context in which the selected text appears, helping users understand the full meaning and context of their selection.";
+    } else {
+      return "The surrounding paragraph provides additional context for your selection. This helps you understand the broader meaning and context of the selected text within the larger passage.";
+    }
   }
 
   void _handleOption1(String text) {
@@ -212,7 +288,7 @@ class _CustomEpubViewerScreenState extends State<CustomEpubViewerScreen> {
     }
 
     // Show the EpubViewer widget when a file is selected
-    return EpubViewer(
+    final viewer = EpubViewer(
       epubSource: EpubSource.fromFile(_file!),
       epubController: _epubController,
       onEpubLoaded: () {},
@@ -222,8 +298,22 @@ class _CustomEpubViewerScreenState extends State<CustomEpubViewerScreen> {
         // Show custom menu when text is selected
         if (selection.selectedText.isNotEmpty) {
           _showCustomSelectionMenu(selection.selectedText);
+        } else {
+          _removeMenuOverlay();
         }
       },
+    );
+    return Listener(
+      behavior: HitTestBehavior.translucent,
+      onPointerDown: (event) {
+        _lastPointerDy = event.position.dy;
+        if (_isMenuShowing) _menuOverlayEntry?.markNeedsBuild();
+      },
+      onPointerMove: (event) {
+        _lastPointerDy = event.position.dy;
+        if (_isMenuShowing) _menuOverlayEntry?.markNeedsBuild();
+      },
+      child: viewer,
     );
   }
 }

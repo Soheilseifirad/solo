@@ -1,14 +1,17 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/foundation.dart';
 
 class CustomSelectionMenu extends StatelessWidget {
-  final String selectedText;
-  final VoidCallback onOption1Pressed;
-  final VoidCallback onOption2Pressed;
-  final VoidCallback onOption3Pressed;
+  final ValueListenable<String> selectedTextListenable;
+  final ValueListenable<String> surroundingParagraphListenable;
+  final void Function(String text) onOption1Pressed;
+  final void Function(String text) onOption2Pressed;
+  final void Function(String text) onOption3Pressed;
 
   const CustomSelectionMenu({
     Key? key,
-    required this.selectedText,
+    required this.selectedTextListenable,
+    required this.surroundingParagraphListenable,
     required this.onOption1Pressed,
     required this.onOption2Pressed,
     required this.onOption3Pressed,
@@ -52,11 +55,59 @@ class CustomSelectionMenu extends StatelessWidget {
                   ),
                 ),
                 const SizedBox(height: 8),
-                Text(
-                  selectedText,
-                  style: const TextStyle(fontSize: 14, color: Colors.black87),
-                  maxLines: 3,
-                  overflow: TextOverflow.ellipsis,
+                ValueListenableBuilder<String>(
+                  valueListenable: selectedTextListenable,
+                  builder: (context, selectedText, _) {
+                    return Text(
+                      selectedText,
+                      style: const TextStyle(
+                        fontSize: 14,
+                        color: Colors.black87,
+                        fontWeight: FontWeight.w600,
+                      ),
+                      maxLines: 3,
+                      overflow: TextOverflow.ellipsis,
+                    );
+                  },
+                ),
+              ],
+            ),
+          ),
+          // Surrounding paragraph display
+          Container(
+            width: double.infinity,
+            padding: const EdgeInsets.all(16),
+            decoration: const BoxDecoration(
+              border: Border(
+                bottom: BorderSide(color: Colors.grey, width: 0.5),
+              ),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Text(
+                  'Surrounding Paragraph:',
+                  style: TextStyle(
+                    fontSize: 12,
+                    color: Colors.grey,
+                    fontWeight: FontWeight.w500,
+                  ),
+                ),
+                const SizedBox(height: 8),
+                ValueListenableBuilder<String>(
+                  valueListenable: surroundingParagraphListenable,
+                  builder: (context, surroundingParagraph, _) {
+                    return Text(
+                      surroundingParagraph,
+                      style: const TextStyle(
+                        fontSize: 13,
+                        color: Colors.black54,
+                        height: 1.4,
+                      ),
+                      maxLines: 4,
+                      overflow: TextOverflow.ellipsis,
+                    );
+                  },
                 ),
               ],
             ),
@@ -67,21 +118,21 @@ class CustomSelectionMenu extends StatelessWidget {
             'Option 1',
             Icons.star,
             Colors.blue,
-            onOption1Pressed,
+            () => onOption1Pressed(selectedTextListenable.value),
           ),
           _buildOptionButton(
             context,
             'Option 2',
             Icons.favorite,
             Colors.red,
-            onOption2Pressed,
+            () => onOption2Pressed(selectedTextListenable.value),
           ),
           _buildOptionButton(
             context,
             'Option 3',
             Icons.bookmark,
             Colors.green,
-            onOption3Pressed,
+            () => onOption3Pressed(selectedTextListenable.value),
           ),
         ],
       ),
